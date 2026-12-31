@@ -70,6 +70,11 @@ const params = {
   metalness: 0.1,
   roughness: 0.21,
   playing: true,
+  growMode: false,    // rope grows out of a seed ring and closes into a loop
+  growth: 1,          // 0..1 how far it has grown
+  growSpeed: 0.05,    // growth per second (0 = manual slider only)
+  growLoop: true,     // restart growing after a short pause
+  seedRing: true,     // show the ring the rope grows out of
   roll: 3,
   flow: 0,
   spin: 0,
@@ -91,7 +96,36 @@ let rollAngle = 0;
 
 // ---------- Centre curve of the rope ----------
 const KNOT_SCALE = 1.3; // knots need more room so the rope doesn't hit itself
+const growG = () => params.growMode ? Math.max(0.002, Math.min(1, params.growth)) : 1;
+const isClosed = () => growG() >= 0.9999;
+
+// Grow mode: the torus starts straight out of the seed ring and bends more as it
+// grows (bend angle = 2π·g², length = g·2πR) until it closes into the full circle.
+// Other shapes are revealed progressively along their curve.
 function curvePoint(t, out) {
+  if (!params.growMode) return fullCurvePoint(t, out);
+  const g = growG();
+  if (params.shape !== 'torus') return fullCurvePoint(t * g, out);
+  return growArc(t, g, out).sub(growOffset);
+}
+function growArc(t, g, out) {
+  const R = params.majorRadius, len = 2 * Math.PI * R * g, phi = 2 * Math.PI * g * g;
+  const s = t * len;
+  if (phi < 1e-5) return out.set(-R, s, 0);
+  const rho = len / phi, a = t * phi;
+  return out.set(-R + rho * (1 - Math.cos(a)), rho * Math.sin(a), 0);
+}
+// keep the growing torus centred in view (bounding-box centre of the arc)
+const growOffset = new THREE.Vector3();
+function updateGrowOffset() {
+  growOffset.set(0, 0, 0);
+  if (!params.growMode || params.shape !== 'torus') return;
+  const box = new THREE.Box3(), p = new THREE.Vector3();
+  for (let i = 0; i <= 64; i++) box.expandByPoint(growArc(i / 64, growG(), p));
+  box.getCenter(growOffset);
+}
+
+function fullCurvePoint(t, out) {
   const R = params.majorRadius, f = 2 * Math.PI * t;
   switch (params.shape) {
     case 'trefoil knot': {
@@ -118,7 +152,8 @@ const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _t = new THREE.Vector3
       _n = new THREE.Vector3(), _bn = new THREE.Vector3();
 
 function curveTangent(t, out) {
-  curvePoint(t + 1e-4, _a); curvePoint(t - 1e-4, _b);
+  if (isClosed()) { curvePoint(t + 1e-4, _a); curvePoint(t - 1e-4, _b); }
+  else { curvePoint(Math.min(1, t + 1e-4), _a); curvePoint(Math.max(0, t - 1e-4), _b); }
   return out.subVectors(_a, _b).normalize();
 }
 
@@ -137,8 +172,9 @@ function buildFrame() {
     Ns.push(n);
   }
   // closure: angle between the transported end normal and the start normal
+  // (only for closed curves; an open, growing rope needs no correction)
   const nEnd = Ns[FS], T0 = Ts[0];
-  const theta = Math.atan2(_a.crossVectors(n0, nEnd).dot(T0), n0.dot(nEnd));
+  const theta = isClosed() ? Math.atan2(_a.crossVectors(n0, nEnd).dot(T0), n0.dot(nEnd)) : 0;
   for (let i = 0; i <= FS; i++) {
     const ang = -theta * (i / FS), T = Ts[i], n = Ns[i];
     _bn.crossVectors(T, n);
@@ -149,7 +185,7 @@ function buildFrame() {
 
 // frame at t: N, B perpendicular to tangent T
 function frameAt(t, C, T, N, B) {
-  t = ((t % 1) + 1) % 1;
+  t = isClosed() ? ((t % 1) + 1) % 1 : Math.min(Math.max(t, 0), 1);
   curvePoint(t, C);
   curveTangent(t, T);
   const x = t * FS, i = Math.min(FS - 1, Math.floor(x)), f = x - i;
@@ -165,7 +201,7 @@ function frameAt(t, C, T, N, B) {
 const _C = new THREE.Vector3(), _T = new THREE.Vector3(), _N = new THREE.Vector3(), _B = new THREE.Vector3();
 function strandPoint(k, t, out) {
   frameAt(t, _C, _T, _N, _B);
-  const v = (2 * Math.PI * k) / params.strands + rollAngle + 2 * Math.PI * params.twist * t;
+  const v = (2 * Math.PI * k) / params.strands + rollAngle + 2 * Math.PI * params.twist * t * growG();
   const r = params.ropeRadius;
   return out.copy(_C).addScaledVector(_N, r * Math.cos(v)).addScaledVector(_B, r * Math.sin(v));
 }
@@ -175,6 +211,8 @@ const SAMPLES = 1500;
 let tables = [];
 let strandLen = 0, ringsPerStrand = 0;
 
+let ringsFull = 0;
+const ringCount = () => Math.max(0, 2 * Math.round(strandLen / Math.max(params.spacing, 0.005) / 2));
 function buildTables(recount = false) {
   tables = [];
   const a = new THREE.Vector3(), b = new THREE.Vector3();
@@ -190,7 +228,7 @@ function buildTables(recount = false) {
   }
   strandLen = tables[0][SAMPLES];
   // even count so the alternate-ring pattern closes seamlessly
-  if (recount) ringsPerStrand = Math.max(4, 2 * Math.round(strandLen / Math.max(params.spacing, 0.005) / 2));
+  if (recount) ringsPerStrand = Math.min(ringCount(), ringsFull);
 }
 
 function tAt(L, s, hint) {
@@ -237,18 +275,41 @@ uniform float uZebraOn, uZebraCount, uZebraTwist, uZebraWidth, uZebraDark;
 };
 
 function buildMesh() {
+  // capacity: ring count of the fully grown shape (+ margin)
+  const saved = params.growth;
+  params.growth = 1;
+  updateGrowOffset();
+  buildFrame(); buildTables();
+  ringsFull = Math.max(4, ringCount()) + 16;
+  params.growth = saved;
+  updateGrowOffset();
   buildFrame();
   buildTables(true);
   if (mesh) { group.remove(mesh); mesh.geometry.dispose(); }
   const geo = new THREE.TorusGeometry(tubeR(), params.wire, 8, 48);
-  const count = params.strands * ringsPerStrand;
-  mesh = new THREE.InstancedMesh(geo, material, count);
+  mesh = new THREE.InstancedMesh(geo, material, params.strands * ringsFull);
+  mesh.frustumCulled = false;
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   group.add(mesh);
-  document.getElementById('count').textContent =
-    `${count.toLocaleString()} rings (${params.strands} strands × ${ringsPerStrand})`;
   updateColors();
   updateMatrices();
+}
+
+function updateCountLabel() {
+  document.getElementById('count').textContent =
+    `${(params.strands * ringsPerStrand).toLocaleString()} rings (${params.strands} strands × ${ringsPerStrand})`;
+}
+
+// re-evaluate everything that depends on the growth value
+function applyGrowth(rebuildColors = true) {
+  updateGrowOffset();
+  buildFrame();
+  buildTables();
+  const M = Math.min(ringCount(), ringsFull);
+  if (M !== ringsPerStrand || rebuildColors) { ringsPerStrand = M; updateColors(); }
+  updateMatrices();
+  buildCore(true);
+  updateSeed();
 }
 
 const P = new THREE.Vector3(), P2 = new THREE.Vector3(), T = new THREE.Vector3(),
@@ -257,6 +318,10 @@ const P = new THREE.Vector3(), P2 = new THREE.Vector3(), T = new THREE.Vector3()
 
 function updateMatrices() {
   const K = params.strands, M = ringsPerStrand;
+  mesh.count = K * M;
+  updateCountLabel();
+  if (M === 0) return;
+  const closed = isClosed();
   rot.makeRotationX(THREE.MathUtils.degToRad(params.tilt));
   for (let k = 0; k < K; k++) {
     const L = tables[k];
@@ -268,8 +333,8 @@ function updateMatrices() {
       const s = Math.min(((j * step + flowOffset) % len + len) % len, len - 1e-6);
       const t = tAt(L, s, hint);
       strandPoint(k, t, P);
-      strandPoint(k, t + 1e-4, P2);
-      T.subVectors(P2, P).normalize();
+      if (closed || t < 0.999) { strandPoint(k, t + 1e-4, P2); T.subVectors(P2, P).normalize(); }
+      else { strandPoint(k, t - 1e-4, P2); T.subVectors(P, P2).normalize(); }
       curvePoint(t, C);
       N.subVectors(P, C);                 // outward from the rope axis
       B.crossVectors(T, N).normalize();
@@ -306,32 +371,87 @@ function updateColors() {
       mesh.setColorAt(idx++, col);
     }
   }
-  mesh.instanceColor.needsUpdate = true;
+  if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
 }
 
 class AxisCurve extends THREE.Curve {
   getPoint(t, out = new THREE.Vector3()) { return curvePoint(t, out); }
 }
-function buildCore() {
+const coreMaterial = new THREE.MeshStandardMaterial({ color: 0x151515, roughness: 0.8 });
+function buildCore(fast = false) {
   if (coreMesh) { group.remove(coreMesh); coreMesh.geometry.dispose(); }
   coreMesh = null;
   if (!params.showCore) return;
   coreMesh = new THREE.Mesh(
-    new THREE.TubeGeometry(new AxisCurve(), 600, Math.max(0.05, params.ropeRadius - tubeR()), 24, true),
-    new THREE.MeshStandardMaterial({ color: 0x151515, roughness: 0.8 })
+    new THREE.TubeGeometry(new AxisCurve(), fast ? 220 : 600,
+      Math.max(0.05, params.ropeRadius - tubeR()), fast ? 16 : 24, isClosed()),
+    coreMaterial
   );
   group.add(coreMesh);
 }
 
+// seed ring: the ring the rope grows out of (grow mode only)
+const seedMaterial = new THREE.MeshStandardMaterial({ metalness: 0.3, roughness: 0.3 });
+let seedMesh = null;
+function updateSeed() {
+  if (seedMesh) { group.remove(seedMesh); seedMesh.geometry.dispose(); seedMesh = null; }
+  if (!params.growMode || !params.seedRing) return;
+  seedMaterial.color.set(params.color3);
+  const rad = params.ropeRadius + tubeR() + params.wire * 2;
+  seedMesh = new THREE.Mesh(new THREE.TorusGeometry(rad, params.wire * 1.6, 12, 96), seedMaterial);
+  curvePoint(0, _a); curveTangent(0, _t);
+  seedMesh.position.copy(_a);
+  seedMesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), _t);
+  group.add(seedMesh);
+}
+
 // frame the whole shape in view
-function fitCamera() {
+function fitDistance() {
   let ext = 0;
-  for (let i = 0; i < 400; i++) ext = Math.max(ext, curvePoint(i / 400, _a).length());
+  for (let i = 0; i < 400; i++) ext = Math.max(ext, fullCurvePoint(i / 400, _a).length());
+  if (params.growMode && params.shape === 'torus') {
+    // the half-grown arc is wider than the closed ring: frame its largest stage
+    const box = new THREE.Box3(), c = new THREE.Vector3();
+    for (let gi = 1; gi <= 20; gi++) {
+      box.makeEmpty();
+      for (let i = 0; i <= 48; i++) box.expandByPoint(growArc(i / 48, gi / 20, _a));
+      box.getCenter(c);
+      for (let i = 0; i <= 48; i++) ext = Math.max(ext, growArc(i / 48, gi / 20, _a).sub(c).length());
+    }
+  }
   ext += params.ropeRadius + tubeR() + params.wire;
-  const dist = ext / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * 1.15;
+  return ext / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * 1.15;
+}
+function fitCamera() {
   const dir = camera.position.clone().sub(controls.target).normalize();
   controls.target.set(0, 0, 0);
-  camera.position.copy(dir.multiplyScalar(dist));
+  camera.position.copy(dir.multiplyScalar(fitDistance()));
+}
+
+// ---- view presets (smooth camera move) ----
+const VIEWS = {
+  normal: new THREE.Vector3(0.35, -0.75, 0.6).normalize(), // 3/4 perspective
+  front: new THREE.Vector3(0, 0, 1),                       // looking at the ring face
+  side: new THREE.Vector3(1, 0, 0.0001).normalize(),       // edge-on
+};
+let camTween = null;
+function setView(name) {
+  camTween = {
+    from: camera.position.clone(), fromTarget: controls.target.clone(),
+    to: VIEWS[name].clone().multiplyScalar(fitDistance()), t: 0,
+  };
+}
+function stepCamTween(dt) {
+  if (!camTween) return;
+  camTween.t = Math.min(1, camTween.t + dt / 0.7);
+  const e = camTween.t * camTween.t * (3 - 2 * camTween.t);
+  // move along an arc: interpolate direction and distance separately
+  const d0 = camTween.from.length(), d1 = camTween.to.length();
+  const dir = camTween.from.clone().normalize().lerp(camTween.to.clone().normalize(), e);
+  if (dir.lengthSq() < 1e-6) dir.set(0, 1, 0);
+  camera.position.copy(dir.normalize().multiplyScalar(d0 + (d1 - d0) * e));
+  controls.target.copy(camTween.fromTarget).lerp(new THREE.Vector3(), e);
+  if (camTween.t >= 1) camTween = null;
 }
 
 // ---------- GUI ----------
@@ -350,6 +470,31 @@ const waveCtrls = [
   shapeF.add(params, 'waveAmp', 0, 4, 0.05).name('Wave height').onChange(rebuild),
 ];
 shapeF.add({ fit: fitCamera }, 'fit').name('Fit to view');
+
+const viewF = gui.addFolder('View');
+viewF.add({ v: () => setView('normal') }, 'v').name('👁 Normal (3/4)');
+viewF.add({ v: () => setView('front') }, 'v').name('⬜ Front');
+viewF.add({ v: () => setView('side') }, 'v').name('▭ Side');
+addEventListener('keydown', e => {
+  if (e.target instanceof HTMLInputElement) return;
+  if (e.key === '1') setView('normal');
+  if (e.key === '2') setView('front');
+  if (e.key === '3') setView('side');
+});
+
+const growF = gui.addFolder('Grow');
+growF.add(params, 'growMode').name('Grow mode').onChange(v => {
+  params.growth = v ? 0 : 1; growthCtrl.updateDisplay(); rebuild(); fitCamera();
+});
+const growthCtrl = growF.add(params, 'growth', 0, 1, 0.001).name('Growth').onChange(() => {
+  if (params.growMode) applyGrowth();
+});
+growF.add(params, 'growSpeed', 0, 0.5, 0.005).name('Grow speed');
+growF.add(params, 'growLoop').name('Repeat');
+growF.add(params, 'seedRing').name('Seed ring').onChange(updateSeed);
+growF.add({ r: () => { params.growMode = true; params.growth = 0; holdTime = 0;
+  gui.controllersRecursive().forEach(c => c.updateDisplay()); rebuild(); } }, 'r').name('↺ Restart growth');
+let holdTime = 0;
 function updateShapeControls() {
   knotCtrls.forEach(c => c.show(params.shape === 'trefoil knot'));
   waveCtrls.forEach(c => c.show(params.shape.startsWith('sine')));
@@ -380,7 +525,7 @@ look.add(params, 'striped').name('Alternate rings').onChange(updateColors);
 look.add(params, 'stripeDark', 0, 1, 0.01).name('Alternate darkness').onChange(updateColors);
 look.addColor(params, 'color1').onChange(updateColors);
 look.addColor(params, 'color2').onChange(updateColors);
-look.addColor(params, 'color3').onChange(updateColors);
+look.addColor(params, 'color3').onChange(() => { updateColors(); updateSeed(); });
 look.add(params, 'metalness', 0, 1, 0.01).onChange(v => material.metalness = v);
 look.add(params, 'roughness', 0, 1, 0.01).onChange(v => material.roughness = v);
 
@@ -399,7 +544,7 @@ anim.add(params, 'flow', -2, 2, 0.01).name('Rings flow along tubes');
 anim.add(params, 'spin', -1, 1, 0.01).name('Whole shape spin');
 gui.add(params, 'savePNG').name('📷 Save PNG');
 
-function rebuild() { buildMesh(); buildCore(); }
+function rebuild() { buildMesh(); buildCore(params.growMode); updateSeed(); }
 rebuild();
 fitCamera();
 // Any setting can be given in the URL, e.g. index.html?shape=trefoil%20knot&strands=9&color1=%23ff0000
@@ -421,15 +566,34 @@ if (fromUrl) {
 }
 if (query.get('hideui') === '1') { gui.hide(); document.getElementById('info').style.display = 'none'; }
 if (query.get('paused') === '1') togglePlay();
+if (VIEWS[query.get('view')]) camera.position.copy(VIEWS[query.get('view')]).multiplyScalar(fitDistance());
 
 // ---------- Loop ----------
 const clock = new THREE.Clock();
 renderer.setAnimationLoop(() => {
-  const dt = params.playing ? Math.min(clock.getDelta(), 0.1) : 0;
+  const realDt = Math.min(clock.getDelta(), 0.1);
+  const dt = params.playing ? realDt : 0;
   group.rotation.z += params.spin * dt;
-  if (params.playing && (params.roll !== 0 || params.flow !== 0)) {
+  stepCamTween(realDt);
+
+  let grew = false;
+  if (params.playing && params.growMode && params.growSpeed > 0) {
+    if (params.growth < 1) {
+      params.growth = Math.min(1, params.growth + params.growSpeed * dt); grew = true;
+    } else if (params.growLoop) {
+      holdTime += dt;
+      if (holdTime > 3) { params.growth = 0; holdTime = 0; grew = true; }
+    }
+    if (grew) growthCtrl.updateDisplay();
+  }
+
+  if (grew) {
     rollAngle = (rollAngle + params.roll * dt) % (2 * Math.PI);
-    flowOffset = (flowOffset + params.flow * dt) % strandLen;
+    flowOffset = (flowOffset + params.flow * dt) % Math.max(strandLen, 1e-3);
+    applyGrowth(false);
+  } else if (params.playing && (params.roll !== 0 || params.flow !== 0)) {
+    rollAngle = (rollAngle + params.roll * dt) % (2 * Math.PI);
+    flowOffset = (flowOffset + params.flow * dt) % Math.max(strandLen, 1e-3);
     if (params.roll !== 0) buildTables(); // re-measure so rings stay evenly spaced
     updateMatrices();
   }

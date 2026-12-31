@@ -7,6 +7,9 @@ around each other like the strands of a rope, and the rope closes into a
 
 **▶ Live demo:** https://virtualorganics.github.io/Spiralled_Torus_Trefoil_SineRingWave/
 
+**🎬 Original version (video):** https://youtu.be/1lQ67M3dDcQ – this web app is a
+recreation of that original spiralling torus, including its growth animation.
+
 <p align="center">
   <img src="images/torus-default.png" width="32%" alt="Spiralled torus">
   <img src="images/trefoil.png" width="32%" alt="Trefoil knot">
@@ -21,6 +24,28 @@ around each other like the strands of a rope, and the rope closes into a
 | Classic torus · 9 tubes · zebra rings | Trefoil · rainbow · zebra rings | (2,5) torus knot |
 | ![](images/sine-inout.png) | ![](images/torus-gradient.png) | ![](images/sine-updown-candy.png) |
 | Sine wave (in/out) · 5 waves | Torus · 15 tubes · gradient + twisted zebra | Sine wave (up/down) · candy-cane rings |
+
+## Grow mode
+
+As in the [original video](https://youtu.be/1lQ67M3dDcQ), the rope can **grow out of
+a seed ring**: it starts as a short straight bundle, bends more and more as it gets
+longer, and finally closes into the full loop (then repeats).
+
+| | | | |
+|:-:|:-:|:-:|:-:|
+| ![](images/grow-1.png) | ![](images/grow-2.png) | ![](images/grow-3.png) | ![](images/grow-4.png) |
+| seed ring | straight bundle | bending arc | closed loop |
+
+The torus bends with angle `2π·g²` over length `g·2πR` (`g` = growth 0→1), so at
+`g = 1` it is exactly the closed ring. Knots and sine waves grow along their curve.
+
+## Views
+
+Three camera presets with a smooth transition (buttons or keys **1 / 2 / 3**):
+
+| Normal (3/4) | Front | Side |
+|:-:|:-:|:-:|
+| ![](images/view-normal.png) | ![](images/view-front.png) | ![](images/view-side.png) |
 
 ## How it is constructed
 
@@ -42,6 +67,8 @@ in a small shader patch.
 | Section | Settings |
 |---|---|
 | **Shape** | torus / trefoil knot / sine wave (up/down) / sine wave (in/out), big radius, knot P & Q & width, number of waves & height, fit to view |
+| **View** | Normal (3/4) · Front · Side (keys 1 / 2 / 3) |
+| **Grow** | grow mode on/off, growth slider, grow speed, repeat, seed ring, restart |
 | **Rope** | rope radius, number of tubes, twist, show core |
 | **Rings** | gap between tubes, ring thickness, ring spacing, ring tilt |
 | **Colour** | per strand / gradient / along strand / rainbow, zebra stripes (count, width, twist, darkness), alternate light/dark rings, 3 colours, metalness, roughness |
@@ -58,9 +85,10 @@ Every setting can be passed in the URL, which makes variations easy to share:
 index.html?shape=trefoil%20knot&strands=8&twist=5&colorMode=rainbow&zebra=1
 index.html?shape=sine%20wave%20(in%2Fout)&waveCount=5&waveAmp=0.8
 index.html?color1=%23e0245e&color2=%238e2bb8&color3=%233a9bff
+index.html?growMode=1&growSpeed=0.08
 ```
 
-Extra flags: `hideui=1` (clean view), `paused=1`.
+Extra flags: `hideui=1` (clean view), `paused=1`, `view=normal|front|side`.
 
 ## Run / build
 
