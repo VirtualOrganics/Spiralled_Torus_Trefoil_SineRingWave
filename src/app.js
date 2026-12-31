@@ -840,6 +840,15 @@ function setupMobile() {
   randomize(); // start with a random design
 
   const views = ['normal', 'front', 'side']; let viewIdx = 1;
+  // every new design starts in the full front view (undo auto-rotate / two-finger turns)
+  function frontView() {
+    camTween = null;
+    group.rotation.set(0, 0, 0);
+    controls.target.set(0, 0, 0);
+    camera.position.copy(VIEWS.front).multiplyScalar(fitDistance());
+    controls.update();
+    viewIdx = 1;
+  }
 
   async function saveImage() {
     renderer.render(scene, camera);
@@ -909,7 +918,7 @@ function setupMobile() {
         toggleGrowShow();
       } else {
         lastTap = now;
-        tapTimer = setTimeout(() => { randomize(); }, 280);
+        tapTimer = setTimeout(() => { randomize(); frontView(); }, 280);
       }
     } else if (dist > 50 && dt < 700) {                 // swipe
       if (Math.abs(dy) > Math.abs(dx)) {
