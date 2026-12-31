@@ -34,7 +34,7 @@ longer, and finally closes into the full loop (then repeats).
 | | | | |
 |:-:|:-:|:-:|:-:|
 | ![](images/grow-1.png) | ![](images/grow-2.png) | ![](images/grow-3.png) | ![](images/grow-4.png) |
-| seed ring | straight bundle | bending arc | closed loop |
+| start (seed ring on) | straight bundle | bending arc | closed loop |
 
 The torus bends with angle `2π·g²` over length `g·2πR` (`g` = growth 0→1), so at
 `g = 1` it is exactly the closed ring. Knots and sine waves grow along their curve.

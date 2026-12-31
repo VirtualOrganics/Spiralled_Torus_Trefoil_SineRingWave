@@ -74,7 +74,7 @@ const params = {
   growth: 1,          // 0..1 how far it has grown
   growSpeed: 0.05,    // growth per second (0 = manual slider only)
   growLoop: true,     // restart growing after a short pause
-  seedRing: true,     // show the ring the rope grows out of
+  seedRing: false,    // show the ring the rope grows out of
   roll: 3,
   flow: 0,
   spin: 0,
