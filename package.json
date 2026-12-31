@@ -1,0 +1,17 @@
+{
+  "name": "spiralled-torus-trefoil-sineringwave",
+  "version": "1.0.0",
+  "description": "Interactive 3D rope of ring-tubes: spiralling torus, trefoil knot and sine-ring-wave (Three.js)",
+  "private": true,
+  "scripts": {
+    "build": "node build.mjs"
+  },
+  "dependencies": {
+    "lil-gui": "0.19.2",
+    "three": "0.160.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.24.0"
+  },
+  "license": "MIT"
+}
