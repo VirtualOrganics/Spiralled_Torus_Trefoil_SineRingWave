@@ -75,6 +75,8 @@ const params = {
   growSpeed: 0.05,    // growth per second (0 = manual slider only)
   growLoop: true,     // restart growing after a short pause
   seedRing: false,    // show the ring the rope grows out of
+  randomEachGrowth: false, // new random variation every time growth restarts
+  randomShape: false,      // randomise the shape (torus/knot/waves) as well
   roll: 3,
   flow: 0,
   spin: 0,
@@ -456,6 +458,20 @@ function stepCamTween(dt) {
 
 // ---------- GUI ----------
 const gui = new GUI({ title: 'Spiral Torus (rope of ring-tubes)' });
+const randF = gui.addFolder('Random');
+randF.add({ r: () => randomize() }, 'r').name('🎲 New random variation  (R)');
+randF.add(params, 'randomEachGrowth').name('Random each growth').onChange(v => {
+  // needs grow mode to do anything: switch it on and start a fresh growth
+  if (v && !params.growMode) {
+    params.growMode = true; params.growth = 0; holdTime = 0;
+    gui.controllersRecursive().forEach(c => c.updateDisplay());
+    rebuild(); fitCamera();
+  }
+});
+randF.add(params, 'randomShape').name('Include shape');
+addEventListener('keydown', e => {
+  if (!(e.target instanceof HTMLInputElement) && (e.key === 'r' || e.key === 'R')) randomize();
+});
 const shapeF = gui.addFolder('Shape');
 shapeF.add(params, 'shape', ['torus', 'trefoil knot', 'sine wave (up/down)', 'sine wave (in/out)'])
   .name('Shape').onChange(() => { updateShapeControls(); rebuild(); fitCamera(); });
@@ -545,6 +561,72 @@ anim.add(params, 'spin', -1, 1, 0.01).name('Whole shape spin');
 gui.add(params, 'savePNG').name('📷 Save PNG');
 
 function rebuild() { buildMesh(); buildCore(params.growMode); updateSeed(); }
+
+// ---------- Random variations ----------
+const rnd = (a, b) => a + Math.random() * (b - a);
+const rndInt = (a, b) => Math.floor(rnd(a, b + 1));
+const pick = arr => arr[Math.floor(Math.random() * arr.length)];
+const PALETTES = [
+  ['#c2186b', '#c2186b', '#1e5bd6'],   // original video
+  ['#e0245e', '#8e2bb8', '#3a9bff'],
+  ['#fbff00', '#ffffff', '#8cff00'],
+  ['#ff6a00', '#ffd000', '#ff2e63'],
+  ['#00e5ff', '#ffffff', '#3a6bff'],
+  ['#ff0055', '#ffcc00', '#7a00ff'],
+  ['#ffffff', '#d4af37', '#1a1a1a'],
+  ['#ff1f4b', '#ff1f4b', '#ffffff'],
+  ['#00c896', '#004d40', '#e0f7fa'],
+];
+function randomPalette() {
+  if (Math.random() < 0.5) return pick(PALETTES);
+  // harmonious random palette around a base hue
+  const h = Math.random(), spread = rnd(0.05, 0.4), c = new THREE.Color();
+  return [0, 1, 2].map(i => '#' + c.setHSL((h + i * spread) % 1, rnd(0.6, 1), rnd(0.45, 0.65)).getHexString());
+}
+function randomize() {
+  const p = params;
+  if (p.randomShape) {
+    p.shape = pick(['torus', 'torus', 'trefoil knot', 'sine wave (up/down)', 'sine wave (in/out)']);
+    [p.knotP, p.knotQ] = pick([[2, 3], [2, 3], [2, 5], [3, 4], [3, 5], [2, 7]]);
+    p.knotWidth = rnd(1.6, 2.6);
+    p.waveCount = rndInt(3, 8);
+    p.waveAmp = p.shape === 'sine wave (in/out)' ? rnd(0.4, 0.9) : rnd(0.6, 1.8);
+  }
+  p.strands = rndInt(4, 14);
+  p.twist = rndInt(1, 7) * (Math.random() < 0.8 ? 1 : -1);
+  p.ropeRadius = rnd(0.7, 1.4);
+  p.tubeGap = Math.random() < 0.3 ? 0 : rnd(0.05, 0.5);
+  // keep rings in proportion to the tube size
+  const touch = p.ropeRadius * Math.sin(Math.PI / p.strands);
+  p.wire = Math.min(0.12, Math.max(0.02, touch * rnd(0.08, 0.22)));
+  p.spacing = p.wire * 2 * rnd(1.2, 2.2);
+  // cap the total number of rings for smooth animation
+  const lenEst = Math.hypot(2 * Math.PI * p.majorRadius * (p.shape === 'trefoil knot' ? 3 : 1),
+                            2 * Math.PI * p.ropeRadius * p.twist);
+  const maxRings = 9000;
+  if (p.strands * lenEst / p.spacing > maxRings) p.spacing = p.strands * lenEst / maxRings;
+  p.tilt = Math.random() < 0.75 ? 0 : rndInt(-35, 35);
+  p.showCore = Math.random() < 0.35;
+  p.colorMode = pick(['per strand', 'per strand', 'per strand', 'gradient', 'along strand', 'rainbow']);
+  p.bandWidth = Math.random() < 0.7 ? 1 : rndInt(2, 3);
+  [p.color1, p.color2, p.color3] = randomPalette();
+  p.zebra = Math.random() < 0.35;
+  p.zebraCount = rndInt(6, 24); p.zebraWidth = rnd(0.3, 0.7);
+  p.zebraTwist = Math.random() < 0.5 ? 0 : rndInt(-3, 3); p.zebraDark = rnd(0.5, 1);
+  p.striped = Math.random() < 0.4; p.stripeDark = rnd(0.25, 0.6);
+  p.metalness = rnd(0, 0.6); p.roughness = rnd(0.15, 0.5);
+  p.roll = rnd(0.3, 3) * (Math.random() < 0.5 ? 1 : -1);
+  // tidy numbers for the panel
+  const r2 = x => Math.round(x * 100) / 100, r3 = x => Math.round(x * 1000) / 1000;
+  ['knotWidth', 'waveAmp', 'ropeRadius', 'tubeGap', 'zebraWidth', 'zebraDark', 'stripeDark',
+   'metalness', 'roughness', 'roll'].forEach(k => p[k] = r2(p[k]));
+  p.wire = r3(p.wire); p.spacing = Math.min(0.6, r3(p.spacing));
+
+  material.metalness = p.metalness; material.roughness = p.roughness;
+  gui.controllersRecursive().forEach(c => c.updateDisplay());
+  syncZebra(); updateShapeControls(); rebuild();
+  if (p.randomShape) fitCamera();
+}
 rebuild();
 fitCamera();
 // Any setting can be given in the URL, e.g. index.html?shape=trefoil%20knot&strands=9&color1=%23ff0000
@@ -566,6 +648,7 @@ if (fromUrl) {
 }
 if (query.get('hideui') === '1') { gui.hide(); document.getElementById('info').style.display = 'none'; }
 if (query.get('paused') === '1') togglePlay();
+if (query.get('random') === '1') randomize();
 if (VIEWS[query.get('view')]) camera.position.copy(VIEWS[query.get('view')]).multiplyScalar(fitDistance());
 
 // ---------- Loop ----------
@@ -582,7 +665,10 @@ renderer.setAnimationLoop(() => {
       params.growth = Math.min(1, params.growth + params.growSpeed * dt); grew = true;
     } else if (params.growLoop) {
       holdTime += dt;
-      if (holdTime > 3) { params.growth = 0; holdTime = 0; grew = true; }
+      if (holdTime > 3) {
+        params.growth = 0; holdTime = 0; grew = true;
+        if (params.randomEachGrowth) randomize();
+      }
     }
     if (grew) growthCtrl.updateDisplay();
   }

@@ -39,6 +39,20 @@ longer, and finally closes into the full loop (then repeats).
 The torus bends with angle `2π·g²` over length `g·2πR` (`g` = growth 0→1), so at
 `g = 1` it is exactly the closed ring. Knots and sine waves grow along their curve.
 
+## Random variations
+
+Press **🎲 New random variation** (or the **R** key) for a new random design:
+number of tubes, twist, rope radius, gaps, ring thickness & spacing, colour
+palette and mode, zebra / alternate stripes, material and spiral speed.
+
+- **Random each growth** – in grow mode, every new growth cycle starts with a new
+  random variation (turning it on switches grow mode on).
+- **Include shape** – also randomise the shape (torus, knots, sine waves).
+
+| | | |
+|:-:|:-:|:-:|
+| ![](images/random-1.png) | ![](images/random-2.png) | ![](images/random-3.png) |
+
 ## Views
 
 Three camera presets with a smooth transition (buttons or keys **1 / 2 / 3**):
@@ -66,6 +80,7 @@ in a small shader patch.
 
 | Section | Settings |
 |---|---|
+| **Random** | 🎲 new random variation (key R), random each growth, include shape |
 | **Shape** | torus / trefoil knot / sine wave (up/down) / sine wave (in/out), big radius, knot P & Q & width, number of waves & height, fit to view |
 | **View** | Normal (3/4) · Front · Side (keys 1 / 2 / 3) |
 | **Grow** | grow mode on/off, growth slider, grow speed, repeat, seed ring, restart |
@@ -88,7 +103,7 @@ index.html?color1=%23e0245e&color2=%238e2bb8&color3=%233a9bff
 index.html?growMode=1&growSpeed=0.08
 ```
 
-Extra flags: `hideui=1` (clean view), `paused=1`, `view=normal|front|side`.
+Extra flags: `hideui=1` (clean view), `paused=1`, `view=normal|front|side`, `random=1` (start with a random variation).
 
 ## Run / build
 
