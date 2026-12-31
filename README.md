@@ -7,6 +7,8 @@ around each other like the strands of a rope, and the rope closes into a
 
 **▶ Live demo:** https://virtualorganics.github.io/Spiralled_Torus_Trefoil_SineRingWave/
 
+**📱 Phone version:** https://virtualorganics.github.io/Spiralled_Torus_Trefoil_SineRingWave/mobile.html
+
 **🎬 Original version (video):** https://youtu.be/1lQ67M3dDcQ – this web app is a
 recreation of that original spiralling torus, including its growth animation.
 
@@ -24,6 +26,24 @@ recreation of that original spiralling torus, including its growth animation.
 | Classic torus · 9 tubes · zebra rings | Trefoil · rainbow · zebra rings | (2,5) torus knot |
 | ![](images/sine-inout.png) | ![](images/torus-gradient.png) | ![](images/sine-updown-candy.png) |
 | Sine wave (in/out) · 5 waves | Torus · 15 tubes · gradient + twisted zebra | Sine wave (up/down) · candy-cane rings |
+
+## 📱 Phone version
+
+[`mobile.html`](https://virtualorganics.github.io/Spiralled_Torus_Trefoil_SineRingWave/mobile.html)
+is a full-screen, panel-free version made for phones: endless random designs
+(shapes included), controlled with gestures only.
+
+| Gesture | Action |
+|---|---|
+| 👆 **Tap** | new random variation |
+| ✌️ **Double-tap** | grow show – grows into a loop, new design every cycle (double-tap again to stop) |
+| ⬆️ **Swipe up** | save / share the image (share sheet → *Save Image* on phones) |
+| ↔️ **Swipe left / right** | previous / next design (history) |
+| ⬇️ **Swipe down** | switch view: normal · front · side |
+| ✋ **Long press** | pause / play |
+| 🤏 **Two fingers** | rotate & zoom |
+
+The view slowly turns by itself. Tip: use *Add to Home Screen* for a full-screen app.
 
 ## Grow mode
 
@@ -117,7 +137,7 @@ To change the code, edit `src/app.js` and rebuild:
 
 ```bash
 npm install
-npm run build   # bundles src/app.js + src/template.html -> index.html
+npm run build   # bundles src/app.js -> index.html (desktop) + mobile.html (phone)
 ```
 
 ## License

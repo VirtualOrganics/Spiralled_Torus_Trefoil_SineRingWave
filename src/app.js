@@ -3,6 +3,8 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import GUI from 'lil-gui';
 
+const MOBILE = !!window.SPIRAL_MOBILE;   // phone version (mobile.html)
+
 /*
   Construction ("rope of ring-tubes"):
   1. A closed centre curve C(t) is the rope's axis: a circle (torus), a trefoil /
@@ -16,7 +18,7 @@ import GUI from 'lil-gui';
 
 // ---------- Renderer / scene ----------
 const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setPixelRatio(Math.min(devicePixelRatio, MOBILE ? 1.75 : 2));
 renderer.setSize(innerWidth, innerHeight);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 document.body.appendChild(renderer.domElement);
@@ -440,7 +442,9 @@ function fitDistance() {
     }
   }
   ext += params.ropeRadius + tubeR() + params.wire;
-  return ext / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * 1.15;
+  // fit the narrower screen dimension (portrait phones)
+  const tanHalf = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * Math.min(1, camera.aspect);
+  return ext / tanHalf * 1.12;
 }
 function fitCamera() {
   const dir = camera.position.clone().sub(controls.target).normalize();
@@ -679,10 +683,10 @@ function randomize() {
 
   const touch = p.ropeRadius * Math.sin(Math.PI / Math.max(p.strands, 2));
   const room = touch * (1 - p.tubeGap);
-  p.wire = Math.min(0.2, Math.max(0.012, room * range(0.08, 0.22, 0.04, 0.45)));
+  p.wire = Math.min(0.2, Math.max(0.018, room * range(0.08, 0.22, 0.07, 0.45)));
   p.spacing = p.wire * 2 * range(1.2, 2.2, 1.02, 4.5);
   p.tilt = chance(0.25, 0.6) ? rndInt(-Math.round(lerp(35, 70)), Math.round(lerp(35, 70))) : 0;
-  p.showCore = chance(0.35, 0.3);
+  p.showCore = p.tubeGap < 0.3 && chance(0.35, 0.3);
   p.colorMode = Math.random() < lerp(0.5, 0.3) ? 'per strand' : pick(['per strand', 'gradient', 'along strand', 'rainbow']);
   p.bandWidth = chance(0.3, 0.45) ? rndInt(2, 4) : 1;
   [p.color1, p.color2, p.color3] = randomPalette();
@@ -703,7 +707,7 @@ function randomize() {
   material.metalness = p.metalness; material.roughness = p.roughness;
   syncZebra(); updateShapeControls();
   // cap the total number of rings for smooth animation (measured before building)
-  const MAX_RINGS = 6500, savedG = p.growth;
+  const MAX_RINGS = MOBILE ? 4500 : 6500, savedG = p.growth;
   p.growth = 1; updateGrowOffset(); buildFrame(); buildTables();
   const est = p.strands * strandLen / p.spacing;
   if (est > MAX_RINGS) p.spacing = Math.ceil(p.spacing * est / MAX_RINGS * 1000) / 1000;
@@ -711,7 +715,33 @@ function randomize() {
   rebuild();
   gui.controllersRecursive().forEach(c => c.updateDisplay());
   fitCamera();
+  pushHistory();
 }
+
+// ---------- Design history (for back / forward) ----------
+const HIST_SKIP = new Set(['playing', 'growMode', 'growth', 'randomEachGrowth', 'growSpeed', 'growLoop']);
+const history = []; let histIdx = -1;
+function snapshot() {
+  const o = {};
+  for (const [k, v] of Object.entries(params)) if (typeof v !== 'function' && !HIST_SKIP.has(k)) o[k] = v;
+  return o;
+}
+function pushHistory() {
+  history.splice(histIdx + 1);
+  history.push(snapshot());
+  if (history.length > 60) history.shift();
+  histIdx = history.length - 1;
+}
+function restoreHistory(i) {
+  if (i < 0 || i >= history.length) return false;
+  histIdx = i;
+  Object.assign(params, history[i]);
+  material.metalness = params.metalness; material.roughness = params.roughness;
+  syncZebra(); updateShapeControls(); rebuild(); fitCamera();
+  gui.controllersRecursive().forEach(c => c.updateDisplay());
+  return true;
+}
+
 rebuild();
 fitCamera();
 // Any setting can be given in the URL, e.g. index.html?shape=trefoil%20knot&strands=9&color1=%23ff0000
@@ -777,3 +807,121 @@ addEventListener('resize', () => {
   camera.updateProjectionMatrix();
   renderer.setSize(innerWidth, innerHeight);
 });
+
+// =====================================================================
+// Phone version: no panel, touch gestures
+// =====================================================================
+if (MOBILE) setupMobile();
+else pushHistory();
+
+function setupMobile() {
+  gui.hide();
+  params.randomShape = true;
+  params.growSpeed = 0.08;
+  controls.touches = { ONE: -1, TWO: THREE.TOUCH.DOLLY_ROTATE }; // one finger = gestures
+  controls.autoRotate = true;
+  controls.autoRotateSpeed = 0.6;
+  addEventListener('resize', fitCamera);
+
+  const toastEl = document.getElementById('toast');
+  let toastTimer = 0;
+  const toast = (msg) => {
+    toastEl.textContent = msg; toastEl.classList.add('show');
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => toastEl.classList.remove('show'), 1400);
+  };
+
+  // help overlay: shown on first visit, "?" brings it back
+  const help = document.getElementById('help');
+  const showHelp = (v) => help.classList.toggle('hidden', !v);
+  if (localStorage.getItem('spiralHelpSeen') || new URLSearchParams(location.search).get('help') === '0') showHelp(false);
+  help.addEventListener('pointerup', (e) => { e.stopPropagation(); showHelp(false); localStorage.setItem('spiralHelpSeen', '1'); });
+  document.getElementById('helpBtn').addEventListener('pointerup', (e) => { e.stopPropagation(); showHelp(true); });
+
+  randomize(); // start with a random design
+
+  const views = ['normal', 'front', 'side']; let viewIdx = 1;
+
+  async function saveImage() {
+    renderer.render(scene, camera);
+    const blob = await new Promise(r => renderer.domElement.toBlob(r, 'image/png'));
+    const file = new File([blob], `spiral-torus-${Date.now()}.png`, { type: 'image/png' });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      try { await navigator.share({ files: [file], title: 'Spiral Torus' }); toast('Shared ✓'); }
+      catch (e) { if (e.name !== 'AbortError') toast('Could not share'); }
+    } else {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob); a.download = file.name; a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+      toast('Saved ✓');
+    }
+  }
+
+  function toggleGrowShow() {
+    if (!params.growMode) {
+      params.growMode = true; params.randomEachGrowth = true; params.growLoop = true;
+      params.growth = 0; holdTime = 0;
+      rebuild(); fitCamera();
+      if (!params.playing) togglePlay();
+      toast('🌱 Grow show – double-tap to stop');
+    } else {
+      params.growMode = false; params.randomEachGrowth = false; params.growth = 1;
+      rebuild(); fitCamera();
+      toast('Grow show off');
+    }
+  }
+
+  // ---- gesture recognition (single finger) ----
+  const el = renderer.domElement;
+  const pointers = new Set();
+  let start = null, multi = false, longTimer = 0, longDone = false;
+  let lastTap = 0, tapTimer = 0;
+
+  el.addEventListener('pointerdown', (e) => {
+    pointers.add(e.pointerId);
+    if (pointers.size > 1) { multi = true; clearTimeout(longTimer); return; }
+    multi = false; longDone = false;
+    start = { x: e.clientX, y: e.clientY, t: performance.now() };
+    clearTimeout(longTimer);
+    longTimer = setTimeout(() => {
+      longDone = true;
+      togglePlay();
+      toast(params.playing ? '▶ Play' : '⏸ Paused');
+      if (navigator.vibrate) navigator.vibrate(15);
+    }, 550);
+  });
+  el.addEventListener('pointermove', (e) => {
+    if (!start || pointers.size > 1) return;
+    if (Math.hypot(e.clientX - start.x, e.clientY - start.y) > 12) clearTimeout(longTimer);
+  });
+  const end = (e) => {
+    pointers.delete(e.pointerId);
+    clearTimeout(longTimer);
+    if (!start || multi || longDone) { if (pointers.size === 0) { start = null; } return; }
+    const dx = e.clientX - start.x, dy = e.clientY - start.y;
+    const dist = Math.hypot(dx, dy), dt = performance.now() - start.t;
+    start = null;
+    if (e.type === 'pointercancel') return;
+
+    if (dist < 14 && dt < 350) {                       // tap / double-tap
+      const now = performance.now();
+      if (now - lastTap < 300) {
+        clearTimeout(tapTimer); lastTap = 0;
+        toggleGrowShow();
+      } else {
+        lastTap = now;
+        tapTimer = setTimeout(() => { randomize(); }, 280);
+      }
+    } else if (dist > 50 && dt < 700) {                 // swipe
+      if (Math.abs(dy) > Math.abs(dx)) {
+        if (dy < 0) saveImage();
+        else { viewIdx = (viewIdx + 1) % 3; setView(views[viewIdx]); toast(`👁 ${views[viewIdx]} view`); }
+      } else if (dx > 0) {
+        if (restoreHistory(histIdx - 1)) toast('◀ previous'); else toast('first design');
+      } else {
+        if (restoreHistory(histIdx + 1)) toast('next ▶'); else { randomize(); toast('new ✦'); }
+      }
+    }
+  };
+  el.addEventListener('pointerup', end);
+  el.addEventListener('pointercancel', end);
+}
