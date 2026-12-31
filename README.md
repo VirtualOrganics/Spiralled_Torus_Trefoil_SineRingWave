@@ -47,7 +47,10 @@ palette and mode, zebra / alternate stripes, material and spiral speed.
 
 - **Random each growth** – in grow mode, every new growth cycle starts with a new
   random variation (turning it on switches grow mode on).
-- **Include shape** – also randomise the shape (torus, knots, sine waves).
+- **Include shape** – also randomise the shape: torus, torus knots (any coprime P,Q such as
+  trefoil, cinquefoil, (3,7), (5,8)…), figure-eight knot, Lissajous knots and sine waves.
+- **Wildness** – from modest (0) to wild (1). The rope is automatically thinned where it
+  would pass through itself or fold in tight bends.
 
 | | | |
 |:-:|:-:|:-:|
@@ -80,8 +83,8 @@ in a small shader patch.
 
 | Section | Settings |
 |---|---|
-| **Random** | 🎲 new random variation (key R), random each growth, include shape |
-| **Shape** | torus / trefoil knot / sine wave (up/down) / sine wave (in/out), big radius, knot P & Q & width, number of waves & height, fit to view |
+| **Random** | 🎲 new random variation (key R), random each growth, include shape, wildness |
+| **Shape** | torus / trefoil & torus knots (P,Q) / figure-eight knot / Lissajous knot / sine wave (up/down) / sine wave (in/out), big radius, knot P & Q & width, number of waves & height, fit to view |
 | **View** | Normal (3/4) · Front · Side (keys 1 / 2 / 3) |
 | **Grow** | grow mode on/off, growth slider, grow speed, repeat, seed ring, restart |
 | **Rope** | rope radius, number of tubes, twist, show core |

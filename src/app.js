@@ -47,6 +47,9 @@ const params = {
   knotWidth: 2.0,     // torus-knot: radius of the knot's own "tube"
   waveCount: 6,       // sine wave: number of waves around the circle
   waveAmp: 1.2,       // sine wave: amplitude
+  lissX: 3, lissY: 2, lissZ: 7, // Lissajous knot frequencies (pairwise coprime)
+  lissPhase: 0.7,     // Lissajous knot phase
+  wildness: 0.85,     // how wild random variations get (0 = modest, 1 = wild)
   ropeRadius: 1.04,   // r: distance of each strand's centre from the rope axis
   strands: 6,
   twist: 2,
@@ -76,7 +79,7 @@ const params = {
   growLoop: true,     // restart growing after a short pause
   seedRing: false,    // show the ring the rope grows out of
   randomEachGrowth: false, // new random variation every time growth restarts
-  randomShape: false,      // randomise the shape (torus/knot/waves) as well
+  randomShape: true,       // randomise the shape (torus/knot/waves) as well
   roll: 3,
   flow: 0,
   spin: 0,
@@ -134,6 +137,17 @@ function fullCurvePoint(t, out) {
       const Rk = R * KNOT_SCALE, a = params.knotWidth, p = params.knotP, q = params.knotQ;
       const c = Rk + a * Math.cos(q * f);
       return out.set(c * Math.cos(p * f), c * Math.sin(p * f), a * Math.sin(q * f));
+    }
+    case 'figure-eight knot': {
+      const s = R * 0.75;
+      const c = 2 + Math.cos(2 * f);
+      return out.set(s * c * Math.cos(3 * f), s * c * Math.sin(3 * f), s * Math.sin(4 * f));
+    }
+    case 'lissajous knot': {
+      const s = R * 1.5;
+      return out.set(s * Math.cos(params.lissX * f + params.lissPhase),
+                     s * Math.cos(params.lissY * f + 0.2),
+                     s * Math.cos(params.lissZ * f));
     }
     case 'sine wave (up/down)':
       return out.set(R * Math.cos(f), R * Math.sin(f), params.waveAmp * Math.sin(params.waveCount * f));
@@ -288,8 +302,12 @@ function buildMesh() {
   buildFrame();
   buildTables(true);
   if (mesh) { group.remove(mesh); mesh.geometry.dispose(); }
-  const geo = new THREE.TorusGeometry(tubeR(), params.wire, 8, 48);
-  mesh = new THREE.InstancedMesh(geo, material, params.strands * ringsFull);
+  // fewer polygons per ring when there are many rings
+  const total = params.strands * ringsFull;
+  const geo = total > 4000 ? new THREE.TorusGeometry(tubeR(), params.wire, 6, 24)
+            : total > 2000 ? new THREE.TorusGeometry(tubeR(), params.wire, 7, 36)
+            : new THREE.TorusGeometry(tubeR(), params.wire, 8, 48);
+  mesh = new THREE.InstancedMesh(geo, material, total);
   mesh.frustumCulled = false;
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   group.add(mesh);
@@ -469,11 +487,15 @@ randF.add(params, 'randomEachGrowth').name('Random each growth').onChange(v => {
   }
 });
 randF.add(params, 'randomShape').name('Include shape');
+randF.add(params, 'wildness', 0, 1, 0.01).name('Wildness');
 addEventListener('keydown', e => {
   if (!(e.target instanceof HTMLInputElement) && (e.key === 'r' || e.key === 'R')) randomize();
 });
 const shapeF = gui.addFolder('Shape');
-shapeF.add(params, 'shape', ['torus', 'trefoil knot', 'sine wave (up/down)', 'sine wave (in/out)'])
+shapeF.add(params, 'shape', {
+  'torus': 'torus', 'trefoil / torus knot (P,Q)': 'trefoil knot', 'figure-eight knot': 'figure-eight knot',
+  'Lissajous knot': 'lissajous knot', 'sine wave (up/down)': 'sine wave (up/down)', 'sine wave (in/out)': 'sine wave (in/out)',
+})
   .name('Shape').onChange(() => { updateShapeControls(); rebuild(); fitCamera(); });
 shapeF.add(params, 'majorRadius', 1, 8, 0.05).name('Big radius R').onChange(rebuild);
 const knotCtrls = [
@@ -484,6 +506,12 @@ const knotCtrls = [
 const waveCtrls = [
   shapeF.add(params, 'waveCount', 1, 20, 1).name('Waves').onChange(rebuild),
   shapeF.add(params, 'waveAmp', 0, 4, 0.05).name('Wave height').onChange(rebuild),
+];
+const lissCtrls = [
+  shapeF.add(params, 'lissX', 1, 9, 1).name('Lissajous X').onChange(rebuild),
+  shapeF.add(params, 'lissY', 1, 9, 1).name('Lissajous Y').onChange(rebuild),
+  shapeF.add(params, 'lissZ', 1, 11, 1).name('Lissajous Z').onChange(rebuild),
+  shapeF.add(params, 'lissPhase', 0, 3.14, 0.01).name('Lissajous phase').onChange(rebuild),
 ];
 shapeF.add({ fit: fitCamera }, 'fit').name('Fit to view');
 
@@ -514,6 +542,7 @@ let holdTime = 0;
 function updateShapeControls() {
   knotCtrls.forEach(c => c.show(params.shape === 'trefoil knot'));
   waveCtrls.forEach(c => c.show(params.shape.startsWith('sine')));
+  lissCtrls.forEach(c => c.show(params.shape === 'lissajous knot'));
 }
 updateShapeControls();
 
@@ -526,7 +555,7 @@ rope.add(params, 'showCore').name('Show core').onChange(buildCore);
 const rings = gui.addFolder('Rings');
 rings.add(params, 'tubeGap', 0, 0.9, 0.01).name('Gap between tubes').onChange(rebuild);
 rings.add(params, 'wire', 0.005, 0.2, 0.001).name('Ring thickness').onChange(rebuild);
-rings.add(params, 'spacing', 0.02, 0.6, 0.005).name('Ring spacing').onChange(rebuild);
+rings.add(params, 'spacing', 0.02, 1, 0.005).name('Ring spacing').onChange(rebuild);
 rings.add(params, 'tilt', -80, 80, 1).name('Ring tilt °').onChange(updateMatrices);
 
 const look = gui.addFolder('Colour');
@@ -583,49 +612,105 @@ function randomPalette() {
   const h = Math.random(), spread = rnd(0.05, 0.4), c = new THREE.Color();
   return [0, 1, 2].map(i => '#' + c.setHSL((h + i * spread) % 1, rnd(0.6, 1), rnd(0.45, 0.65)).getHexString());
 }
-function randomize() {
-  const p = params;
-  if (p.randomShape) {
-    p.shape = pick(['torus', 'torus', 'trefoil knot', 'sine wave (up/down)', 'sine wave (in/out)']);
-    [p.knotP, p.knotQ] = pick([[2, 3], [2, 3], [2, 5], [3, 4], [3, 5], [2, 7]]);
-    p.knotWidth = rnd(1.6, 2.6);
-    p.waveCount = rndInt(3, 8);
-    p.waveAmp = p.shape === 'sine wave (in/out)' ? rnd(0.4, 0.9) : rnd(0.6, 1.8);
+// how much of the rope fits: clearance between distant parts and tightest bend
+function ropeLimit() {
+  const N = 360, pts = [], cum = [0];
+  for (let i = 0; i < N; i++) pts.push(fullCurvePoint(i / N, new THREE.Vector3()));
+  for (let i = 1; i <= N; i++) cum.push(cum[i - 1] + pts[i % N].distanceTo(pts[i - 1]));
+  const L = cum[N];
+  // tightest bend (radius of curvature)
+  let minBend = Infinity;
+  for (let i = 0; i < N; i++) {
+    const a = pts[(i + N - 2) % N], b = pts[i], c = pts[(i + 2) % N];
+    const ab = a.distanceTo(b), bc = b.distanceTo(c), ca = c.distanceTo(a);
+    const area2 = new THREE.Vector3().subVectors(b, a).cross(new THREE.Vector3().subVectors(c, a)).length();
+    if (area2 > 1e-9) minBend = Math.min(minBend, (ab * bc * ca) / (2 * area2));
   }
-  p.strands = rndInt(4, 14);
-  p.twist = rndInt(1, 7) * (Math.random() < 0.8 ? 1 : -1);
-  p.ropeRadius = rnd(0.7, 1.4);
-  p.tubeGap = Math.random() < 0.3 ? 0 : rnd(0.05, 0.5);
-  // keep rings in proportion to the tube size
-  const touch = p.ropeRadius * Math.sin(Math.PI / p.strands);
-  p.wire = Math.min(0.12, Math.max(0.02, touch * rnd(0.08, 0.22)));
-  p.spacing = p.wire * 2 * rnd(1.2, 2.2);
-  // cap the total number of rings for smooth animation
-  const lenEst = Math.hypot(2 * Math.PI * p.majorRadius * (p.shape === 'trefoil knot' ? 3 : 1),
-                            2 * Math.PI * p.ropeRadius * p.twist);
-  const maxRings = 9000;
-  if (p.strands * lenEst / p.spacing > maxRings) p.spacing = p.strands * lenEst / maxRings;
-  p.tilt = Math.random() < 0.75 ? 0 : rndInt(-35, 35);
-  p.showCore = Math.random() < 0.35;
-  p.colorMode = pick(['per strand', 'per strand', 'per strand', 'gradient', 'along strand', 'rainbow']);
-  p.bandWidth = Math.random() < 0.7 ? 1 : rndInt(2, 3);
+  return { L, minBend, minDist: (sep) => {
+    let m = Infinity;
+    for (let i = 0; i < N; i++) for (let j = i + 1; j < N; j++) {
+      const arc = Math.min(cum[j] - cum[i], L - (cum[j] - cum[i]));
+      if (arc > sep) m = Math.min(m, pts[i].distanceToSquared(pts[j]));
+    }
+    return Math.sqrt(m);
+  } };
+}
+const ropeOuter = p => {
+  const touch = p.strands > 1 ? p.ropeRadius * Math.sin(Math.PI / p.strands) : p.ropeRadius;
+  return p.ropeRadius + touch * (1 - p.tubeGap);
+};
+
+function randomize() {
+  const p = params, W = p.wildness;
+  const lerp = (a, b) => a + (b - a) * W;                  // modest -> wild
+  const range = (a0, b0, a1, b1) => rnd(lerp(a0, a1), lerp(b0, b1));
+  const chance = (p0, p1) => Math.random() < lerp(p0, p1);
+
+  if (p.randomShape) {
+    p.shape = pick(['torus', 'torus', 'trefoil knot', 'trefoil knot', 'trefoil knot',
+      'figure-eight knot', 'lissajous knot', 'lissajous knot', 'sine wave (up/down)', 'sine wave (in/out)']);
+  }
+  p.majorRadius = range(3.6, 4.2, 2.6, 6);
+  // torus knots: any coprime (P,Q), more complex when wild
+  const gcd = (a, b) => b ? gcd(b, a % b) : a;
+  do {
+    p.knotP = rndInt(2, Math.round(lerp(3, 6)));
+    p.knotQ = rndInt(3, Math.round(lerp(5, 11)));
+  } while (gcd(p.knotP, p.knotQ) !== 1 || p.knotP === p.knotQ);
+  p.knotWidth = range(1.6, 2.4, 1.2, 3.6);
+  if (p.shape === 'trefoil knot') p.majorRadius = Math.min(8, p.majorRadius * Math.max(1, Math.sqrt(p.knotP * p.knotQ / 6)));
+  [p.lissX, p.lissY, p.lissZ] = pick([[3, 2, 5], [3, 2, 7], [2, 3, 7], [3, 4, 5], [2, 5, 7], [3, 5, 7], [4, 3, 5]]);
+  p.lissPhase = rnd(0.2, 1.4);
+  p.waveCount = rndInt(Math.round(lerp(3, 2)), Math.round(lerp(8, 16)));
+  p.waveAmp = p.shape === 'sine wave (in/out)' ? range(0.4, 0.9, 0.3, 2.0) : range(0.6, 1.8, 0.3, 3.8);
+
+  p.strands = rndInt(Math.round(lerp(4, 2)), Math.round(lerp(14, 26)));
+  p.twist = rndInt(1, Math.round(lerp(7, 15))) * (chance(0.2, 0.5) ? -1 : 1);
+  p.ropeRadius = range(0.7, 1.4, 0.35, 2.4);
+  p.tubeGap = chance(0.3, 0.2) ? 0 : range(0.05, 0.5, 0, 0.85);
+
+  // keep the rope from passing through itself / folding in tight bends
+  const lim = ropeLimit();
+  for (let it = 0; it < 3; it++) {
+    const outer = ropeOuter(p);
+    const maxOuter = Math.min(0.48 * lim.minDist(4 * outer), 0.95 * lim.minBend);
+    if (outer > maxOuter) p.ropeRadius *= maxOuter / outer; else break;
+  }
+
+  const touch = p.ropeRadius * Math.sin(Math.PI / Math.max(p.strands, 2));
+  const room = touch * (1 - p.tubeGap);
+  p.wire = Math.min(0.2, Math.max(0.012, room * range(0.08, 0.22, 0.04, 0.45)));
+  p.spacing = p.wire * 2 * range(1.2, 2.2, 1.02, 4.5);
+  p.tilt = chance(0.25, 0.6) ? rndInt(-Math.round(lerp(35, 70)), Math.round(lerp(35, 70))) : 0;
+  p.showCore = chance(0.35, 0.3);
+  p.colorMode = Math.random() < lerp(0.5, 0.3) ? 'per strand' : pick(['per strand', 'gradient', 'along strand', 'rainbow']);
+  p.bandWidth = chance(0.3, 0.45) ? rndInt(2, 4) : 1;
   [p.color1, p.color2, p.color3] = randomPalette();
-  p.zebra = Math.random() < 0.35;
-  p.zebraCount = rndInt(6, 24); p.zebraWidth = rnd(0.3, 0.7);
-  p.zebraTwist = Math.random() < 0.5 ? 0 : rndInt(-3, 3); p.zebraDark = rnd(0.5, 1);
-  p.striped = Math.random() < 0.4; p.stripeDark = rnd(0.25, 0.6);
-  p.metalness = rnd(0, 0.6); p.roughness = rnd(0.15, 0.5);
-  p.roll = rnd(0.3, 3) * (Math.random() < 0.5 ? 1 : -1);
+  p.zebra = chance(0.35, 0.6);
+  p.zebraCount = rndInt(4, Math.round(lerp(24, 40))); p.zebraWidth = range(0.3, 0.7, 0.15, 0.85);
+  p.zebraTwist = chance(0.5, 0.7) ? rndInt(-Math.round(lerp(3, 6)), Math.round(lerp(3, 6))) : 0;
+  p.zebraDark = range(0.5, 1, 0.4, 1);
+  p.striped = chance(0.4, 0.5); p.stripeDark = range(0.25, 0.6, 0.2, 0.8);
+  p.metalness = range(0, 0.6, 0, 1); p.roughness = range(0.15, 0.5, 0.03, 0.8);
+  p.roll = range(0.3, 3, 0.3, 3) * (Math.random() < 0.5 ? 1 : -1);
+
   // tidy numbers for the panel
   const r2 = x => Math.round(x * 100) / 100, r3 = x => Math.round(x * 1000) / 1000;
-  ['knotWidth', 'waveAmp', 'ropeRadius', 'tubeGap', 'zebraWidth', 'zebraDark', 'stripeDark',
-   'metalness', 'roughness', 'roll'].forEach(k => p[k] = r2(p[k]));
-  p.wire = r3(p.wire); p.spacing = Math.min(0.6, r3(p.spacing));
+  ['majorRadius', 'knotWidth', 'waveAmp', 'lissPhase', 'ropeRadius', 'tubeGap', 'zebraWidth', 'zebraDark',
+   'stripeDark', 'metalness', 'roughness', 'roll'].forEach(k => p[k] = r2(p[k]));
+  p.wire = r3(p.wire); p.spacing = Math.min(1, Math.max(0.02, r3(p.spacing)));
 
   material.metalness = p.metalness; material.roughness = p.roughness;
+  syncZebra(); updateShapeControls();
+  // cap the total number of rings for smooth animation (measured before building)
+  const MAX_RINGS = 6500, savedG = p.growth;
+  p.growth = 1; updateGrowOffset(); buildFrame(); buildTables();
+  const est = p.strands * strandLen / p.spacing;
+  if (est > MAX_RINGS) p.spacing = Math.ceil(p.spacing * est / MAX_RINGS * 1000) / 1000;
+  p.growth = savedG;
+  rebuild();
   gui.controllersRecursive().forEach(c => c.updateDisplay());
-  syncZebra(); updateShapeControls(); rebuild();
-  if (p.randomShape) fitCamera();
+  fitCamera();
 }
 rebuild();
 fitCamera();
