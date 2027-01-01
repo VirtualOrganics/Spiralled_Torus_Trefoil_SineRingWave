@@ -2,7 +2,7 @@
 //   index.html  – desktop version with the full control panel
 //   mobile.html – phone version (random designs, touch gestures)
 import { build } from 'esbuild';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, copyFileSync } from 'node:fs';
 
 const result = await build({
   entryPoints: ['src/app.js'], bundle: true, minify: true, format: 'iife', write: false,
@@ -12,4 +12,10 @@ for (const [tpl, out] of [['src/template.html', 'index.html'], ['src/template-mo
   const html = readFileSync(tpl, 'utf8').replace('/*BUNDLE*/', () => js);
   writeFileSync(out, html);
   console.log(`${out} written (${(html.length / 1024).toFixed(0)} kB)`);
+}
+
+// public phone repo (Spiral-Torus-Pocket) checked out next to this one
+if (existsSync('../spiral-torus-pocket/.git')) {
+  copyFileSync('mobile.html', '../spiral-torus-pocket/index.html');
+  console.log('copied mobile.html -> ../spiral-torus-pocket/index.html (commit & push there to publish)');
 }

@@ -5,9 +5,9 @@ tiny tori stacked one behind the other (`00000000`) form tubes, the tubes twist
 around each other like the strands of a rope, and the rope closes into a
 **torus**, a **trefoil / torus knot** or a **circular sine wave**.
 
-**▶ Live demo:** https://virtualorganics.github.io/Spiralled_Torus_Trefoil_SineRingWave/
+**🔒 Private repo.** The desktop version is not published; open `index.html` locally.
 
-**📱 Phone version:** https://virtualorganics.github.io/Spiralled_Torus_Trefoil_SineRingWave/mobile.html
+**📱 Phone version:** https://virtualorganics.github.io/Spiral-Torus-Pocket/
 
 **🎬 Original version (video):** https://youtu.be/1lQ67M3dDcQ – this web app is a
 recreation of that original spiralling torus, including its growth animation.
@@ -29,7 +29,7 @@ recreation of that original spiralling torus, including its growth animation.
 
 ## 📱 Phone version
 
-[`mobile.html`](https://virtualorganics.github.io/Spiralled_Torus_Trefoil_SineRingWave/mobile.html)
+[`mobile.html`](https://virtualorganics.github.io/Spiral-Torus-Pocket/) (published separately in the public repo **Spiral-Torus-Pocket**)
 is a full-screen, panel-free version made for phones: endless random designs
 (shapes included), controlled with gestures only.
 
@@ -138,6 +138,7 @@ To change the code, edit `src/app.js` and rebuild:
 ```bash
 npm install
 npm run build   # bundles src/app.js -> index.html (desktop) + mobile.html (phone)
+                # and copies mobile.html to ../spiral-torus-pocket/index.html if that repo is next to this one
 ```
 
 ## License
