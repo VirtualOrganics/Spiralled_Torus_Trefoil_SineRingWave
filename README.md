@@ -5,12 +5,12 @@ tiny tori stacked one behind the other (`00000000`) form tubes, the tubes twist
 around each other like the strands of a rope, and the rope closes into a
 **torus**, a **trefoil / torus knot** or a **circular sine wave**.
 
-**🔒 Private repo.** The desktop version is not published; open `index.html` locally.
+**▶ Live demo:** https://virtualorganics.github.io/Spiralled_Torus_Trefoil_SineRingWave/
 
 **📱 Phone version:** https://virtualorganics.github.io/Spiral-Torus-Pocket/
 
 **🎬 Original version (video):** https://youtu.be/1lQ67M3dDcQ – this web app is a
-recreation of that original spiralling torus, including its growth animation.
+recreation of my original spiralling torus (Virtual Organics), including its growth animation.
 
 <p align="center">
   <img src="images/torus-default.png" width="32%" alt="Spiralled torus">
