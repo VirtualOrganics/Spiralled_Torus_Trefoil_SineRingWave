@@ -35,13 +35,13 @@ is a full-screen, panel-free version made for phones: endless random designs
 
 | Gesture | Action |
 |---|---|
-| 👆 **Tap** | new random variation |
+| ⬆️ **Flick up** | new random design (starts in the front view) |
+| ⬇️ **Flick down** | previous design |
+| ☝️ **Drag** | turn it around |
+| 🤏 **Pinch** | zoom |
+| 👆 **Tap** | back to the front view |
 | ✌️ **Double-tap** | grow show – grows into a loop, new design every cycle (double-tap again to stop) |
-| ⬆️ **Swipe up** | save / share the image (share sheet → *Save Image* on phones) |
-| ↔️ **Swipe left / right** | previous / next design (history) |
-| ⬇️ **Swipe down** | switch view: normal · front · side |
-| ✋ **Long press** | pause / play |
-| 🤏 **Two fingers** | rotate & zoom |
+| ✋ **Long press** | save / share the image – release to save (share sheet → *Save Image* on phones) |
 
 The view slowly turns by itself. Tip: use *Add to Home Screen* for a full-screen app.
 

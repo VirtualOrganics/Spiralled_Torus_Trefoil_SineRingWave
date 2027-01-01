@@ -818,7 +818,8 @@ function setupMobile() {
   gui.hide();
   params.randomShape = true;
   params.growSpeed = 0.08;
-  controls.touches = { ONE: -1, TWO: THREE.TOUCH.DOLLY_ROTATE }; // one finger = gestures
+  scene.background.set('#1c1c1c');   // slightly darker on the phone
+  controls.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN }; // one finger turns, two zoom
   controls.autoRotate = true;
   controls.autoRotateSpeed = 0.6;
   addEventListener('resize', fitCamera);
@@ -833,8 +834,8 @@ function setupMobile() {
   // help overlay: shown on first visit, "?" brings it back
   const help = document.getElementById('help');
   const showHelp = (v) => help.classList.toggle('hidden', !v);
-  if (localStorage.getItem('spiralHelpSeen') || new URLSearchParams(location.search).get('help') === '0') showHelp(false);
-  help.addEventListener('pointerup', (e) => { e.stopPropagation(); showHelp(false); localStorage.setItem('spiralHelpSeen', '1'); });
+  if (localStorage.getItem('spiralHelpSeen2') || new URLSearchParams(location.search).get('help') === '0') showHelp(false);
+  help.addEventListener('pointerup', (e) => { e.stopPropagation(); showHelp(false); localStorage.setItem('spiralHelpSeen2', '1'); });
   document.getElementById('helpBtn').addEventListener('pointerup', (e) => { e.stopPropagation(); showHelp(true); });
 
   randomize(); // start with a random design
@@ -848,21 +849,6 @@ function setupMobile() {
     camera.position.copy(VIEWS.front).multiplyScalar(fitDistance());
     controls.update();
     viewIdx = 1;
-  }
-
-  async function saveImage() {
-    renderer.render(scene, camera);
-    const blob = await new Promise(r => renderer.domElement.toBlob(r, 'image/png'));
-    const file = new File([blob], `spiral-torus-${Date.now()}.png`, { type: 'image/png' });
-    if (navigator.canShare && navigator.canShare({ files: [file] })) {
-      try { await navigator.share({ files: [file], title: 'Spiral Torus' }); toast('Shared ✓'); }
-      catch (e) { if (e.name !== 'AbortError') toast('Could not share'); }
-    } else {
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob); a.download = file.name; a.click();
-      setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-      toast('Saved ✓');
-    }
   }
 
   function toggleGrowShow() {
@@ -879,11 +865,32 @@ function setupMobile() {
     }
   }
 
-  // ---- gesture recognition (single finger) ----
+  // ---- gesture recognition ----
+  // one finger drag = turn (OrbitControls), quick flick up/down = new/previous,
+  // tap = front view, double-tap = grow show, long press = save/share
   const el = renderer.domElement;
   const pointers = new Set();
-  let start = null, multi = false, longTimer = 0, longDone = false;
+  let start = null, multi = false, longTimer = 0, longDone = false, pendingFile = null;
   let lastTap = 0, tapTimer = 0;
+
+  async function prepareImage() {
+    renderer.render(scene, camera);
+    const blob = await new Promise(r => renderer.domElement.toBlob(r, 'image/png'));
+    pendingFile = new File([blob], `spiral-torus-${Date.now()}.png`, { type: 'image/png' });
+  }
+  async function shareImage() {
+    const file = pendingFile; pendingFile = null;
+    if (!file) return;
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      try { await navigator.share({ files: [file], title: 'Spiral Torus' }); toast('Shared ✓'); }
+      catch (e) { if (e.name !== 'AbortError') toast('Could not share'); }
+    } else {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(file); a.download = file.name; a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+      toast('Saved ✓');
+    }
+  }
 
   el.addEventListener('pointerdown', (e) => {
     pointers.add(e.pointerId);
@@ -891,46 +898,47 @@ function setupMobile() {
     multi = false; longDone = false;
     start = { x: e.clientX, y: e.clientY, t: performance.now() };
     clearTimeout(longTimer);
-    longTimer = setTimeout(() => {
+    longTimer = setTimeout(() => {          // held still: get the image ready, save on release
       longDone = true;
-      togglePlay();
-      toast(params.playing ? '▶ Play' : '⏸ Paused');
+      prepareImage();
+      toast('📷 release to save');
       if (navigator.vibrate) navigator.vibrate(15);
     }, 550);
   });
   el.addEventListener('pointermove', (e) => {
     if (!start || pointers.size > 1) return;
-    if (Math.hypot(e.clientX - start.x, e.clientY - start.y) > 12) clearTimeout(longTimer);
+    if (Math.hypot(e.clientX - start.x, e.clientY - start.y) > 12) {
+      clearTimeout(longTimer);
+      if (longDone) { longDone = false; pendingFile = null; toast('save cancelled'); }
+    }
   });
   const end = (e) => {
     pointers.delete(e.pointerId);
     clearTimeout(longTimer);
-    if (!start || multi || longDone) { if (pointers.size === 0) { start = null; } return; }
+    if (!start || multi) { if (pointers.size === 0) start = null; return; }
     const dx = e.clientX - start.x, dy = e.clientY - start.y;
     const dist = Math.hypot(dx, dy), dt = performance.now() - start.t;
     start = null;
     if (e.type === 'pointercancel') return;
+    if (longDone) { longDone = false; shareImage(); return; }
 
-    if (dist < 14 && dt < 350) {                       // tap / double-tap
+    if (dist < 14 && dt < 350) {                          // tap / double-tap
       const now = performance.now();
       if (now - lastTap < 300) {
         clearTimeout(tapTimer); lastTap = 0;
         toggleGrowShow();
       } else {
         lastTap = now;
-        tapTimer = setTimeout(() => { randomize(); frontView(); }, 280);
+        tapTimer = setTimeout(() => { setViewFront(); }, 280);
       }
-    } else if (dist > 50 && dt < 700) {                 // swipe
-      if (Math.abs(dy) > Math.abs(dx)) {
-        if (dy < 0) saveImage();
-        else { viewIdx = (viewIdx + 1) % 3; setView(views[viewIdx]); toast(`👁 ${views[viewIdx]} view`); }
-      } else if (dx > 0) {
-        if (restoreHistory(histIdx - 1)) toast('◀ previous'); else toast('first design');
-      } else {
-        if (restoreHistory(histIdx + 1)) toast('next ▶'); else { randomize(); toast('new ✦'); }
-      }
+    } else if (dist > 60 && dt < 300 && Math.abs(dy) > 1.8 * Math.abs(dx)) {   // quick vertical flick
+      if (dy < 0) { randomize(); frontView(); }
+      else if (restoreHistory(histIdx - 1)) { frontView(); toast('◀ previous'); }
+      else toast('first design');
     }
   };
   el.addEventListener('pointerup', end);
   el.addEventListener('pointercancel', end);
+  // smooth return to the front view (tap)
+  function setViewFront() { viewIdx = 1; setView('front'); }
 }
